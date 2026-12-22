@@ -12,3 +12,7 @@ This is the current bare minimum to connect to a MUD and see it has a working co
 1. Run `cargo run` from the folder
 
 That might work. I don't know. I haven't tested yet.
+
+## AI disclosure
+
+I chat with Claude for code help because I am really, _really_ raw on Rust. I do not allow Claude to run amok. I do not want to vibecode.
