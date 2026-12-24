@@ -5,18 +5,20 @@ use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::oneshot;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::rustls::crypto::aws_lc_rs::default_provider;
 use tokio_rustls::rustls::pki_types::ServerName;
 use tokio_rustls::rustls::{ClientConfig, DEFAULT_VERSIONS, RootCertStore};
 
-pub async fn network_task(console: Console, mut commands: UnboundedReceiver<String>) {
-    let config = match Config::from_env() {
-        Ok(c) => c,
-        Err(e) => {
-            console.print(&format!("[Config error: {e}]\n"));
-            return;
-        }
+pub async fn network_task(
+    config: Config,
+    console: Console,
+    mut commands: UnboundedReceiver<String>,
+    login_rx: oneshot::Receiver<(String, String)>,
+) {
+    let Ok((user, pass)) = login_rx.await else {
+        return; // window closed before logging in
     };
 
     console.print(&format!(
@@ -24,7 +26,7 @@ pub async fn network_task(console: Console, mut commands: UnboundedReceiver<Stri
         config.host, config.port
     ));
 
-    match run(&config, &console, &mut commands).await {
+    match run(&config, &user, &pass, &console, &mut commands).await {
         Ok(()) => console.print("\n[Connection closed]\n"),
         Err(e) => console.print(&format!("\n[Error: {e}]\n")),
     }
@@ -32,6 +34,8 @@ pub async fn network_task(console: Console, mut commands: UnboundedReceiver<Stri
 
 async fn run(
     config: &Config,
+    user: &String,
+    pass: &String,
     console: &Console,
     commands: &mut UnboundedReceiver<String>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -50,6 +54,10 @@ async fn run(
     let domain = ServerName::try_from(config.host.clone())?;
     let mut stream = connector.connect(domain, tcp).await?;
     console.print("[TLS established]\n");
+
+    stream
+        .write_all(format!("connect {user} {pass}\r\n").as_bytes())
+        .await?;
 
     let mut telnet = TelnetClient::new();
     let mut buf = [0u8; 4096];
